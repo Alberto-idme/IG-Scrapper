@@ -2887,6 +2887,52 @@ def test_digest_schema_meets_the_structured_output_constraints():
     audit(SCHEMA)
 
 
+def test_digest_streams_its_long_synthesis_call():
+    """The SDK refuses a non-streaming request whose max_tokens could run past
+    ten minutes (~21k tokens). Digest asks for 32k, so `create` failed on
+    every real run before a single token was spent; it has to stream."""
+    from ig_saved import digest as digest_mod
+
+    data = {"title": "T", "overview": "o", "gaps": [], "sections": [
+        {"heading": "Auth", "items": [
+            {"check": "Rate limit login", "why": "w", "detail": "",
+             "priority": "must", "sources": ["A1"]}]}]}
+    message = type("M", (), {"content": [_TextBlock(json.dumps(data))]})()
+
+    class FakeStream:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def get_final_message(self):
+            return message
+
+    class FakeMessages:
+        def create(self, **kw):
+            if not kw.get("stream") and kw.get("max_tokens", 0) > 21_333:
+                raise ValueError("Streaming is required for operations that "
+                                 "may take longer than 10 minutes.")
+            return message
+
+        def stream(self, **kw):
+            return FakeStream()
+
+    real_client, real_corpus = digest_mod._client, digest_mod._corpus
+    digest_mod._client = lambda c: type("C", (), {"messages": FakeMessages()})()
+    digest_mod._corpus = lambda conn, collection: [{"shortcode": "A1"}]
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "digest.md"
+            result = digest_mod.run(None, Config(root=Path(tmp)), out,
+                                    collection="app-security", goal="g")
+            assert result["items"] == 1, result
+            assert "Rate limit login" in out.read_text(encoding="utf-8")
+    finally:
+        digest_mod._client, digest_mod._corpus = real_client, real_corpus
+
+
 def test_digest_refuses_to_invent_a_home_directory_from_a_typo():
     """`mkdir(parents=True)` on /Users/<typo>/Desktop/AC Personal/x.md builds
     the whole tree and reports success, leaving the document somewhere nobody
