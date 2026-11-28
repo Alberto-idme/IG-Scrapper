@@ -1,5 +1,6 @@
-# Python
-.venv/
+# Python. No trailing slash: `.venv/` matches a directory only, and a
+# symlink of the same name slipped past it straight into a commit.
+.venv
 __pycache__/
 *.pyc
 .pytest_cache/
