@@ -1,0 +1,12 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# macOS
+.DS_Store
+
+# Local archive — the database and media live in ~/.ig-saved, never in the repo
+*.db
+*.sqlite3
