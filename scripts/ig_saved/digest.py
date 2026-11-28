@@ -271,7 +271,8 @@ def run(
 
     print(f"Compiling {len(corpus)} entries…", file=sys.stderr)
     client = _client(cfg)
-    message = client.messages.create(
+    # 32k max_tokens is past the SDK's non-streaming ceiling, so stream.
+    with client.messages.stream(
         model=MODEL,
         max_tokens=32000,
         system=SYSTEM,
@@ -280,7 +281,8 @@ def run(
             "content": f"GOAL:\n{goal}\n\nSAVED POSTS (JSON):\n{payload}",
         }],
         output_config={"format": {"type": "json_schema", "schema": SCHEMA}},
-    )
+    ) as stream:
+        message = stream.get_final_message()
     text = next((b.text for b in message.content if b.type == "text"), "")
     data = json.loads(text)
 
